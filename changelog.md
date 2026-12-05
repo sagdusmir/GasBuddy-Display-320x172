@@ -1,4 +1,10 @@
 # Changelog
+* [2026-12-05] GBuddy 1.2.5
+   - fix scle value samples resetting
+   - fix: too much jitter in values
+   - fix: calculate values before clipping
+   - change: switch to g for all calculations
+   - calibration wizard now waits for stable readings
 * [2026-11-16] GBuddy 1.2.0
    - add gasbuddy connection status icon
 * [2026-11-11] GBuddy 1.1.1
