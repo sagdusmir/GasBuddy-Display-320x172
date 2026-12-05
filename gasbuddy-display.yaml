@@ -6,7 +6,7 @@ substitutions:
   # Name of the ESPHome device (modify if you like, avoid special characters)
   name: gasbuddy-display
   device_description: "Monitor an OW GasBuddy Scale"
-  version: "GBuddy 1.2.0"
+  version: "GBuddy 1.2.5"
 
   # either pull values from secrets.yaml
   # or have it directly in this file
@@ -66,6 +66,18 @@ substitutions:
   CALIBRATION2_MAX_HUNDREDTHS: "1500"
   CALIBRATION2_STEP_HUNDREDTHS: "5"
 
+  # Used-bottle gross weight on calibration1used_page, in hundredths of a
+  # kilogram (500 = 5.00 kg). One hundredth is 10 g. The slider and buttons
+  # move 5 hundredths (50 g), the same step as the tare page.
+  CALIBRATION1USED_MIN_HUNDREDTHS: "500"
+  CALIBRATION1USED_MAX_HUNDREDTHS: "2400"
+  CALIBRATION1USED_STEP_HUNDREDTHS: "5"
+
+  # A calibration capture (empty platform, bottle on) averages the last 5
+  # readings and refuses to store them when they differ by more than
+  # max(CAL_STABLE_MIN_COUNTS, 1 % of the value).
+  CAL_STABLE_MIN_COUNTS: "3"
+
   # 0: remaining gas comes from the scale. 1: the calculation uses a raw
   # count that falls over time, so the display shows a bottle losing gas.
   DEMO_MODE: "0"
@@ -76,11 +88,17 @@ substitutions:
   # so the g/h estimate and the time-left label keep moving.
   DEMO_GRAMS_PER_HOUR: "300"
 
-  # How many remaining-gas readings form the g/h estimate. While the
-  # backlight is on the scale is polled every 5 s, so 7 readings span
-  # about 30 s. With the backlight off the scale is read every 2 minutes,
-  # so the same 7 readings span about 12 minutes. Minimum is 2.
+  # How many remaining-gas readings form the g/h estimate. Minimum is 2.
+  # Samples stored in that window are at least GAS_RATE_MIN_SAMPLE_GAP_S
+  # apart, so 7 readings span about 3 minutes while the display is on
+  # (the scale is still polled every 5 s for grams and percent). With
+  # the backlight off the scale is read every 2 minutes, already above
+  # the gap, so the same 7 readings span about 12 minutes.
   GAS_RATE_SAMPLES: "7"
+
+  # Minimum seconds between two samples stored in the g/h window. Grams
+  # and percent still update on every poll.
+  GAS_RATE_MIN_SAMPLE_GAP_S: "30"
 
   # Milliseconds the scale rail must be up before a reading. An idle
   # poll turns the regulator on, waits this long, then asks for the count.
@@ -90,7 +108,7 @@ substitutions:
   # blank so the ghosts show through. "g/h", the fire icon, and the
   # hourglass use color_00 in that case. "h" uses color_00 while the
   # hours are blank.
-  GAS_RATE_STABLE_LIMIT: "100"
+  GAS_RATE_STABLE_LIMIT: "50"
 
   # interval for alarm sound
   Beeper_interval: "5s"
@@ -164,8 +182,8 @@ esp32:
 #   speed: 80MHz
 
 logger:
-  # baud_rate: 921600  # enable logging
-  baud_rate: 0  # no logging -> saves power
+  baud_rate: 921600  # enable logging
+  # baud_rate: 0  # no logging -> saves power
 
 api: # enable Home Assistant API
   max_connections: 5
@@ -261,11 +279,6 @@ touchscreen:
             - light.turn_on: backlight
             - lambda: id(backlight_on) = true;
             - script.execute: scale_power_on
-            - if:
-                condition:
-                  lambda: 'return !${DEMO_MODE};'
-                then:
-                  - script.execute: reset_gas_consumption
 
 spi:  # used for display
   clk_pin: GPIO1
@@ -373,6 +386,10 @@ interval:
             && (id(battery_soc_value) <= id(settings_min_soc_value_persistent));
           bool gas_low = id(gas_percent_seen)
             && (id(gas_percent) <= id(settings_min_gas_value_persistent));
+          // No gas-level alarm while the calibration wizard is open.
+          if (id(scale_hold)) {
+            gas_low = false;
+          }
           if (!(soc_low || gas_low)) {
             id(alert_plays) = 0;
             return;
@@ -460,9 +477,9 @@ globals:
     type: int32_t
     initial_value: '-1'
 
-  # Bumped when the calibration wizard closes with Done, and when the
-  # backlight turns on or off, so the g/h window does not mix the 5 s
-  # samples with the 2-minute samples.
+  # Bumped when the calibration wizard closes with Done, so a new
+  # bottle does not inherit the previous consumption window. History
+  # is not reset when the backlight turns on or off.
   - id: gas_rate_epoch
     type: int
     restore_value: no
@@ -489,8 +506,9 @@ globals:
     type: bool
     restore_value: no
     initial_value: 'true'
-  # Calibration pages keep the rail on even if the backlight times out,
-  # so Continue and Done do not store a stale raw count.
+  # True for the whole calibration wizard, from the first page until
+  # abort or finish (scale_page on_load clears it). Keeps the backlight
+  # from timing out, keeps the scale rail on, and mutes the gas alarm.
   - id: scale_hold
     type: bool
     restore_value: no
@@ -607,6 +625,11 @@ globals:
     type: int
     initial_value: '11'
     restore_value: true
+  # Fill weight in grams. 11000 matches the default 11 kg bottle.
+  - id: settings_scale_bottle_g_persistent
+    type: int
+    initial_value: '11000'
+    restore_value: true
   # Empty-bottle weight in hundredths of a kilogram (1000 = 10.00 kg).
   - id: calibration2_hundredths_persisted
     type: int
@@ -625,11 +648,33 @@ globals:
   - id: settings_scale_bottle_kg
     type: int
     initial_value: '0'
+  - id: settings_scale_bottle_g
+    type: int
+    initial_value: '0'
+  # Last 5 successful raw readings (newest at raw_hist_next - 1), cleared on
+  # a UART error and when a calibration page opens.
+  - id: raw_hist
+    type: std::array<int, 5>
+    initial_value: '{0, 0, 0, 0, 0}'
+  - id: raw_hist_n
+    type: int
+    initial_value: '0'
+  - id: raw_hist_next
+    type: int
+    initial_value: '0'
+  # Result of capture_stable_raw: averaged raw count, or -1 if unstable.
+  - id: captured_raw
+    type: int
+    initial_value: '-1'
   # Hundredths of a kilogram shown on calibration2_page. Loaded from
   # calibration2_hundredths_persisted when the wizard opens.
   - id: calibration2_hundredths
     type: int
     initial_value: '1000'
+  # Hundredths of a kilogram shown on calibration1used_page (500 = 5000 g).
+  - id: calibration1used_hundredths
+    type: int
+    initial_value: '500'
   # Choices for the bottle-size buttons. Button text is the value itself.
   - id: scale_bottle_kg_options
     type: std::array<int, 3>
@@ -708,6 +753,10 @@ font:
     glyphs:
       - "\U000F0415" # mdi-plus
       - "\U000F0374" # mdi-minus
+      - "\U000F0156" # mdi-close
+      - "\U000F0142" # mdi-chevron-right
+      - "\U000F012C" # mdi-check
+      - "\U000F1358" # mdi-propane-tank-outline
   - file: 'https://raw.githubusercontent.com/sagdusmir/GasBuddy-Display-320x172/main/fonts/MaterialDesign-Webfont/materialdesignicons-webfont.ttf'
     # file: 'fonts/MaterialDesign-Webfont/materialdesignicons-webfont.ttf'
     id: ICON_FONT_39
@@ -878,18 +927,13 @@ lvgl:
     then:
     - if:
         condition:
-          - lambda: "return id(settings_display_timeout_value_persistent) > 0;"
+          - lambda: "return id(settings_display_timeout_value_persistent) > 0 && !id(scale_hold);"
         then:
           - logger.log: "Display is idle"
           - light.turn_off: backlight
           - lvgl.pause:
           - lambda: id(backlight_on) = false;
           - script.execute: scale_power_off_if_idle
-          - if:
-              condition:
-                lambda: 'return !${DEMO_MODE};'
-              then:
-                - script.execute: reset_gas_consumption
 
   # boot screen with spinner - just for fun
   top_layer:
@@ -1450,9 +1494,16 @@ lvgl:
         then:
           - lambda: |-
               id(scale_hold) = true;
+              id(backlight_on) = true;
               id(settings_scale_raw_zero) = id(settings_scale_raw_zero_persistent);
               id(settings_scale_bottle_kg) = id(settings_scale_bottle_kg_persistent);
+              id(settings_scale_bottle_g) = id(settings_scale_bottle_kg) * 1000;
               id(calibration2_hundredths) = id(calibration2_hundredths_persisted);
+              id(raw_hist_n) = 0;
+          - lvgl.label.update:
+              id: calibration0_label
+              text: "Remove Gas Bottle from GasBuddy"
+          - light.turn_on: backlight
           - script.execute: scale_power_on
       widgets:
         - label:
@@ -1468,7 +1519,147 @@ lvgl:
             text_color: !lambda return lv_color_hex(id(color_100));
             text: "Remove Gas Bottle from GasBuddy"
         - button:
+            id: calibration0_abort_button
+            x: 14
+            y: 136
+            width: 142
+            height: 36
+            pad_all: 0
+            scrollable: false
+            radius: 0
+            bg_opa: COVER
+            bg_color: !lambda return lv_color_hex(id(color_50));
+            shadow_color: !lambda return lv_color_hex(id(color_25));
+            widgets:
+              - label:
+                  id: calibration0_abort_button_label
+                  align: CENTER
+                  width: 142
+                  text_font: ICON_FONT_30
+                  text_align: CENTER
+                  text_color: !lambda return lv_color_hex(id(color_100));
+                  bg_color: !lambda return lv_color_hex(id(color_50));
+                  text: "\U000F0156" # mdi-close
+            on_click:
+              - lvgl.page.show: scale_page
+        - button:
             id: calibration0_next_button
+            x: 164
+            y: 136
+            width: 142
+            height: 36
+            pad_all: 0
+            scrollable: false
+            radius: 0
+            bg_opa: COVER
+            bg_color: !lambda return lv_color_hex(id(color_50));
+            shadow_color: !lambda return lv_color_hex(id(color_25));
+            widgets:
+              - label:
+                  id: calibration0_next_button_label
+                  align: CENTER
+                  width: 142
+                  text_font: ICON_FONT_30
+                  text_align: CENTER
+                  text_color: !lambda return lv_color_hex(id(color_100));
+                  bg_color: !lambda return lv_color_hex(id(color_50));
+                  text: "\U000F0142" # mdi-chevron-right
+            on_click:
+              - script.execute: capture_stable_raw
+              - if:
+                  condition:
+                    lambda: 'return id(captured_raw) >= 0;'
+                  then:
+                    - lambda: 'id(settings_scale_raw_zero) = id(captured_raw);'
+                    - lvgl.page.show: calibration2_page
+                  else:
+                    - lvgl.label.update:
+                        id: calibration0_label
+                        text: "Not stable yet.\nWait 30 s, then press next."
+
+  # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # #
+    - id: calibration1_page
+      skip: true
+      bg_color: 0
+      bg_opa: COVER
+      pad_all: 0
+      scrollable: false
+      on_load:
+        then:
+          - lambda: 'id(scale_hold) = true;'
+      widgets:
+        - button:
+            id: calibration1_full_button
+            x: 14
+            y: 48
+            width: 142
+            height: 80
+            pad_all: 0
+            scrollable: false
+            radius: 0
+            bg_opa: COVER
+            bg_color: !lambda return lv_color_hex(id(color_50));
+            shadow_color: !lambda return lv_color_hex(id(color_25));
+            widgets:
+              - label:
+                  id: calibration1_full_button_icon
+                  x: 35
+                  y: 25
+                  width: 30
+                  text_font: ICON_FONT_30
+                  text_align: CENTER
+                  text_color: !lambda return lv_color_hex(id(color_100));
+                  bg_color: !lambda return lv_color_hex(id(color_50));
+                  text: "\U000F1358" # mdi-propane-tank-outline
+              - label:
+                  id: calibration1_full_button_label
+                  x: 73
+                  y: 30
+                  width: 48
+                  text_font: MONTSERRAT_20
+                  text_align: LEFT
+                  text_color: !lambda return lv_color_hex(id(color_100));
+                  bg_color: !lambda return lv_color_hex(id(color_50));
+                  text: "full"
+            on_click:
+              - lvgl.page.show: calibration1full_page
+        - button:
+            id: calibration1_used_button
+            x: 164
+            y: 48
+            width: 142
+            height: 80
+            pad_all: 0
+            scrollable: false
+            radius: 0
+            bg_opa: COVER
+            bg_color: !lambda return lv_color_hex(id(color_50));
+            shadow_color: !lambda return lv_color_hex(id(color_25));
+            widgets:
+              - label:
+                  id: calibration1_used_button_icon
+                  x: 26
+                  y: 25
+                  width: 30
+                  text_font: ICON_FONT_30
+                  text_align: CENTER
+                  text_color: !lambda return lv_color_hex(id(color_100));
+                  bg_color: !lambda return lv_color_hex(id(color_50));
+                  text: "\U000F1358" # mdi-propane-tank-outline
+              - label:
+                  id: calibration1_used_button_label
+                  x: 64
+                  y: 30
+                  width: 64
+                  text_font: MONTSERRAT_20
+                  text_align: LEFT
+                  text_color: !lambda return lv_color_hex(id(color_100));
+                  bg_color: !lambda return lv_color_hex(id(color_50));
+                  text: "used"
+            on_click:
+              - lvgl.page.show: calibration1used_page
+        - button:
+            id: calibration1_abort_button
             x: 14
             y: 136
             width: 292
@@ -1481,23 +1672,19 @@ lvgl:
             shadow_color: !lambda return lv_color_hex(id(color_25));
             widgets:
               - label:
-                  id: calibration0_next_button_label
+                  id: calibration1_abort_button_label
                   align: CENTER
                   width: 292
-                  text_font: MONTSERRAT_20
+                  text_font: ICON_FONT_30
                   text_align: CENTER
                   text_color: !lambda return lv_color_hex(id(color_100));
                   bg_color: !lambda return lv_color_hex(id(color_50));
-                  text: "Continue"
+                  text: "\U000F0156" # mdi-close
             on_click:
-              - lambda: |-
-                  if (id(uart_gas_value) >= 0) {
-                    id(settings_scale_raw_zero) = id(uart_gas_value);
-                  }
-              - lvgl.page.show: calibration1_page
+              - lvgl.page.show: scale_page
 
   # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # #
-    - id: calibration1_page
+    - id: calibration1used_page
       skip: true
       bg_color: 0
       bg_opa: COVER
@@ -1505,10 +1692,237 @@ lvgl:
       scrollable: false
       on_load:
         then:
+          - lambda: |-
+              id(scale_hold) = true;
+              const int lo = ${CALIBRATION1USED_MIN_HUNDREDTHS};
+              const int hi = ${CALIBRATION1USED_MAX_HUNDREDTHS};
+              const int step = ${CALIBRATION1USED_STEP_HUNDREDTHS};
+              // Persisted tare is hundredths (10 g). The fill is the gram
+              // setting. The slider uses the same hundredths as tare.
+              const int tare_g = id(calibration2_hundredths) * 10;
+              const int gross_g = tare_g + id(settings_scale_bottle_g);
+              int v = gross_g / 10;
+              if (v < lo) v = lo;
+              if (v > hi) v = hi;
+              v = ((v - lo + step / 2) / step) * step + lo;
+              if (v > hi) v = hi;
+              id(calibration1used_hundredths) = v;
+              lv_slider_set_value(calibration1used_slider, v, LV_ANIM_OFF);
+          - lvgl.label.update:
+              id: calibration1used_label
+              text: !lambda |-
+                static char buf[12];
+                snprintf(buf, sizeof(buf), "%d g", id(calibration1used_hundredths) * 10);
+                return buf;
+      widgets:
+        - label:
+            id: calibration1used_label
+            x: 14
+            y: 32
+            width: 220
+            height: 28
+            text_font: MONTSERRAT_20
+            text_align: CENTER
+            bg_opa: TRANSP
+            text_color: !lambda return lv_color_hex(id(color_100));
+            text: " "
+        - button:
+            id: calibration1used_inc_button
+            x: 244
+            y: 40
+            width: 62
+            height: 44
+            pad_all: 0
+            scrollable: false
+            radius: 0
+            bg_opa: COVER
+            bg_color: !lambda return lv_color_hex(id(color_50));
+            shadow_color: !lambda return lv_color_hex(id(color_25));
+            widgets:
+              - label:
+                  id: calibration1used_inc_button_label
+                  align: CENTER
+                  text_font: ICON_FONT_30
+                  text_color: !lambda return lv_color_hex(id(color_100));
+                  bg_color: !lambda return lv_color_hex(id(color_50));
+                  text: "\U000F0415"
+            on_click:
+              - lambda: |-
+                  const int step = ${CALIBRATION1USED_STEP_HUNDREDTHS};
+                  const int hi = ${CALIBRATION1USED_MAX_HUNDREDTHS};
+                  int next = id(calibration1used_hundredths) + step;
+                  if (next > hi) next = hi;
+                  id(calibration1used_hundredths) = next;
+              - lvgl.slider.update:
+                  id: calibration1used_slider
+                  animated: false
+                  value: !lambda return id(calibration1used_hundredths);
+              - lvgl.label.update:
+                  id: calibration1used_label
+                  text: !lambda |-
+                    static char buf[12];
+                    snprintf(buf, sizeof(buf), "%d g", id(calibration1used_hundredths) * 10);
+                    return buf;
+        - button:
+            id: calibration1used_dec_button
+            x: 244
+            y: 88
+            width: 62
+            height: 44
+            pad_all: 0
+            scrollable: false
+            radius: 0
+            bg_opa: COVER
+            bg_color: !lambda return lv_color_hex(id(color_50));
+            shadow_color: !lambda return lv_color_hex(id(color_25));
+            widgets:
+              - label:
+                  id: calibration1used_dec_button_label
+                  align: CENTER
+                  text_font: ICON_FONT_30
+                  text_color: !lambda return lv_color_hex(id(color_100));
+                  bg_color: !lambda return lv_color_hex(id(color_50));
+                  text: "\U000F0374"
+            on_click:
+              - lambda: |-
+                  const int step = ${CALIBRATION1USED_STEP_HUNDREDTHS};
+                  const int lo = ${CALIBRATION1USED_MIN_HUNDREDTHS};
+                  int next = id(calibration1used_hundredths) - step;
+                  if (next < lo) next = lo;
+                  id(calibration1used_hundredths) = next;
+              - lvgl.slider.update:
+                  id: calibration1used_slider
+                  animated: false
+                  value: !lambda return id(calibration1used_hundredths);
+              - lvgl.label.update:
+                  id: calibration1used_label
+                  text: !lambda |-
+                    static char buf[12];
+                    snprintf(buf, sizeof(buf), "%d g", id(calibration1used_hundredths) * 10);
+                    return buf;
+        - slider:
+            id: calibration1used_slider
+            x: 14
+            y: 72
+            width: 220
+            height: 15
+            min_value: ${CALIBRATION1USED_MIN_HUNDREDTHS}
+            max_value: ${CALIBRATION1USED_MAX_HUNDREDTHS}
+            value: ${CALIBRATION1USED_MIN_HUNDREDTHS}
+            bg_color: !lambda return lv_color_hex(id(color_25));
+            indicator:
+              bg_color: !lambda return lv_color_hex(id(color_50));
+            knob:
+              bg_color: !lambda return lv_color_hex(id(color_100));
+            on_value:
+              - lambda: |-
+                  const int lo = ${CALIBRATION1USED_MIN_HUNDREDTHS};
+                  const int hi = ${CALIBRATION1USED_MAX_HUNDREDTHS};
+                  const int step = ${CALIBRATION1USED_STEP_HUNDREDTHS};
+                  // x is float. Integer division is required: float division
+                  // turns a 50 g step into +20 g and each event walks further.
+                  int v = (int) x;
+                  if (v < lo) v = lo;
+                  if (v > hi) v = hi;
+                  int snapped = ((v - lo + step / 2) / step) * step + lo;
+                  if (snapped < lo) snapped = lo;
+                  if (snapped > hi) snapped = hi;
+                  id(calibration1used_hundredths) = snapped;
+                  if (snapped != v) {
+                    lv_slider_set_value(calibration1used_slider, snapped, LV_ANIM_OFF);
+                  }
+              - lvgl.label.update:
+                  id: calibration1used_label
+                  text: !lambda |-
+                    static char buf[12];
+                    snprintf(buf, sizeof(buf), "%d g", id(calibration1used_hundredths) * 10);
+                    return buf;
+        - label:
+            id: calibration1used_tare_label
+            x: 14
+            y: 90
+            width: 220
+            height: 44
+            text_font: MONTSERRAT_20
+            text_align: CENTER
+            long_mode: WRAP
+            bg_opa: TRANSP
+            pad_all: 0
+            border_width: 0
+            text_color: !lambda return lv_color_hex(id(color_100));
+            text: "Gas bottle\ngross weight"
+        - button:
+            id: calibration1used_abort_button
+            x: 14
+            y: 136
+            width: 142
+            height: 36
+            pad_all: 0
+            scrollable: false
+            radius: 0
+            bg_opa: COVER
+            bg_color: !lambda return lv_color_hex(id(color_50));
+            shadow_color: !lambda return lv_color_hex(id(color_25));
+            widgets:
+              - label:
+                  id: calibration1used_abort_button_label
+                  align: CENTER
+                  width: 142
+                  text_font: ICON_FONT_30
+                  text_align: CENTER
+                  text_color: !lambda return lv_color_hex(id(color_100));
+                  bg_color: !lambda return lv_color_hex(id(color_50));
+                  text: "\U000F0156" # mdi-close
+            on_click:
+              - lvgl.page.show: scale_page
+        - button:
+            id: calibration1used_ok_button
+            x: 164
+            y: 136
+            width: 142
+            height: 36
+            pad_all: 0
+            scrollable: false
+            radius: 0
+            bg_opa: COVER
+            bg_color: !lambda return lv_color_hex(id(color_50));
+            shadow_color: !lambda return lv_color_hex(id(color_25));
+            widgets:
+              - label:
+                  id: calibration1used_ok_button_label
+                  align: CENTER
+                  width: 142
+                  text_font: ICON_FONT_30
+                  text_align: CENTER
+                  text_color: !lambda return lv_color_hex(id(color_100));
+                  bg_color: !lambda return lv_color_hex(id(color_50));
+                  text: "\U000F0142" # mdi-chevron-right
+            on_click:
+              - lambda: |-
+                  // Slider and tare are hundredths of a kilogram. One hundredth is 10 g.
+                  const int gross_g = id(calibration1used_hundredths) * 10;
+                  const int tare_g = id(calibration2_hundredths) * 10;
+                  int gas_g = gross_g - tare_g;
+                  if (gas_g < 1) {
+                    gas_g = 1;
+                  }
+                  id(settings_scale_bottle_g) = gas_g;
+              - lvgl.page.show: calibration3_page
+
+  # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # #
+    - id: calibration1full_page
+      skip: true
+      bg_color: 0
+      bg_opa: COVER
+      pad_all: 0
+      scrollable: false
+      on_load:
+        then:
+          - lambda: 'id(scale_hold) = true;'
           - script.execute: show_scale_bottle_kg_selection
       widgets:
         - label:
-            id: calibration1_label
+            id: calibration1full_label
             x: 14
             y: 42
             width: 292
@@ -1554,7 +1968,9 @@ lvgl:
                     snprintf(buf, sizeof(buf), "%d kg", id(scale_bottle_kg_options)[0]);
                     return buf;
             on_click:
-              - lambda: id(settings_scale_bottle_kg) = id(scale_bottle_kg_options)[0];
+              - lambda: |-
+                  id(settings_scale_bottle_kg) = id(scale_bottle_kg_options)[0];
+                  id(settings_scale_bottle_g) = id(settings_scale_bottle_kg) * 1000;
               - script.execute: show_scale_bottle_kg_selection
         - button:
             id: calibration_bottle_kg_button_1
@@ -1592,7 +2008,9 @@ lvgl:
                     snprintf(buf, sizeof(buf), "%d kg", id(scale_bottle_kg_options)[1]);
                     return buf;
             on_click:
-              - lambda: id(settings_scale_bottle_kg) = id(scale_bottle_kg_options)[1];
+              - lambda: |-
+                  id(settings_scale_bottle_kg) = id(scale_bottle_kg_options)[1];
+                  id(settings_scale_bottle_g) = id(settings_scale_bottle_kg) * 1000;
               - script.execute: show_scale_bottle_kg_selection
         - button:
             id: calibration_bottle_kg_button_2
@@ -1630,13 +2048,15 @@ lvgl:
                     snprintf(buf, sizeof(buf), "%d kg", id(scale_bottle_kg_options)[2]);
                     return buf;
             on_click:
-              - lambda: id(settings_scale_bottle_kg) = id(scale_bottle_kg_options)[2];
+              - lambda: |-
+                  id(settings_scale_bottle_kg) = id(scale_bottle_kg_options)[2];
+                  id(settings_scale_bottle_g) = id(settings_scale_bottle_kg) * 1000;
               - script.execute: show_scale_bottle_kg_selection
         - button:
-            id: calibration1_next_button
+            id: calibration1full_abort_button
             x: 14
             y: 136
-            width: 292
+            width: 142
             height: 36
             pad_all: 0
             scrollable: false
@@ -1646,16 +2066,40 @@ lvgl:
             shadow_color: !lambda return lv_color_hex(id(color_25));
             widgets:
               - label:
-                  id: calibration1_next_button_label
+                  id: calibration1full_abort_button_label
                   align: CENTER
-                  width: 292
-                  text_font: MONTSERRAT_20
+                  width: 142
+                  text_font: ICON_FONT_30
                   text_align: CENTER
                   text_color: !lambda return lv_color_hex(id(color_100));
                   bg_color: !lambda return lv_color_hex(id(color_50));
-                  text: "Continue"
+                  text: "\U000F0156" # mdi-close
             on_click:
-              - lvgl.page.show: calibration2_page
+              - lvgl.page.show: scale_page
+        - button:
+            id: calibration1full_next_button
+            x: 164
+            y: 136
+            width: 142
+            height: 36
+            pad_all: 0
+            scrollable: false
+            radius: 0
+            bg_opa: COVER
+            bg_color: !lambda return lv_color_hex(id(color_50));
+            shadow_color: !lambda return lv_color_hex(id(color_25));
+            widgets:
+              - label:
+                  id: calibration1full_next_button_label
+                  align: CENTER
+                  width: 142
+                  text_font: ICON_FONT_30
+                  text_align: CENTER
+                  text_color: !lambda return lv_color_hex(id(color_100));
+                  bg_color: !lambda return lv_color_hex(id(color_50));
+                  text: "\U000F0142" # mdi-chevron-right
+            on_click:
+              - lvgl.page.show: calibration3_page
 
   # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # #
     - id: calibration2_page
@@ -1667,6 +2111,7 @@ lvgl:
       on_load:
         then:
           - lambda: |-
+              id(scale_hold) = true;
               const int lo = ${CALIBRATION2_MIN_HUNDREDTHS};
               const int hi = ${CALIBRATION2_MAX_HUNDREDTHS};
               const int step = ${CALIBRATION2_STEP_HUNDREDTHS};
@@ -1820,10 +2265,34 @@ lvgl:
             text_color: !lambda return lv_color_hex(id(color_100));
             text: "Gas bottle tare"
         - button:
-            id: calibration2_ok_button
+            id: calibration2_abort_button
             x: 14
             y: 136
-            width: 292
+            width: 142
+            height: 36
+            pad_all: 0
+            scrollable: false
+            radius: 0
+            bg_opa: COVER
+            bg_color: !lambda return lv_color_hex(id(color_50));
+            shadow_color: !lambda return lv_color_hex(id(color_25));
+            widgets:
+              - label:
+                  id: calibration2_abort_button_label
+                  align: CENTER
+                  width: 142
+                  text_font: ICON_FONT_30
+                  text_align: CENTER
+                  text_color: !lambda return lv_color_hex(id(color_100));
+                  bg_color: !lambda return lv_color_hex(id(color_50));
+                  text: "\U000F0156" # mdi-close
+            on_click:
+              - lvgl.page.show: scale_page
+        - button:
+            id: calibration2_ok_button
+            x: 164
+            y: 136
+            width: 142
             height: 36
             pad_all: 0
             scrollable: false
@@ -1835,14 +2304,14 @@ lvgl:
               - label:
                   id: calibration2_ok_button_label
                   align: CENTER
-                  width: 292
-                  text_font: MONTSERRAT_20
+                  width: 142
+                  text_font: ICON_FONT_30
                   text_align: CENTER
                   text_color: !lambda return lv_color_hex(id(color_100));
                   bg_color: !lambda return lv_color_hex(id(color_50));
-                  text: "Continue"
+                  text: "\U000F0142" # mdi-chevron-right
             on_click:
-              - lvgl.page.show: calibration3_page
+              - lvgl.page.show: calibration1_page
 
   # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # #
     - id: calibration3_page
@@ -1851,6 +2320,14 @@ lvgl:
       bg_opa: COVER
       pad_all: 0
       scrollable: false
+      on_load:
+        then:
+          - lambda: |-
+              id(scale_hold) = true;
+              id(raw_hist_n) = 0;
+          - lvgl.label.update:
+              id: calibration3_label
+              text: "Place the bottle gently, hands off, then wait 30 s"
       widgets:
         - label:
             id: calibration3_label
@@ -1881,11 +2358,11 @@ lvgl:
                   id: calibration3_abort_button_label
                   align: CENTER
                   width: 142
-                  text_font: MONTSERRAT_20
+                  text_font: ICON_FONT_30
                   text_align: CENTER
                   text_color: !lambda return lv_color_hex(id(color_100));
                   bg_color: !lambda return lv_color_hex(id(color_50));
-                  text: "Abort"
+                  text: "\U000F0156" # mdi-close
             on_click:
               - lvgl.page.show: scale_page
         - button:
@@ -1905,14 +2382,29 @@ lvgl:
                   id: calibration3_ok_button_label
                   align: CENTER
                   width: 142
-                  text_font: MONTSERRAT_20
+                  text_font: ICON_FONT_30
                   text_align: CENTER
                   text_color: !lambda return lv_color_hex(id(color_100));
                   bg_color: !lambda return lv_color_hex(id(color_50));
-                  text: "Done"
+                  text: "\U000F012C" # mdi-check
             on_click:
-              - script.execute: reset_gas_consumption
-              - lvgl.page.show: calibration4_page
+              - if:
+                  condition:
+                    lambda: 'return id(uart_gas_value) >= 0;'
+                  then:
+                    - script.execute: capture_stable_raw
+                    - if:
+                        condition:
+                          lambda: 'return id(captured_raw) >= 0;'
+                        then:
+                          - script.execute: reset_gas_consumption
+                          - lvgl.page.show: calibration4_page
+                        else:
+                          - lvgl.label.update:
+                              id: calibration3_label
+                              text: "Not stable yet.\nHands off, wait 30 s, press OK."
+                  else:
+                    - lvgl.page.show: calibration4_noreading_page
 
   # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # #
     - id: calibration4_page
@@ -1924,11 +2416,13 @@ lvgl:
       on_load:
         then:
           - lambda: |-
-              if (id(uart_gas_value) >= 0) {
+              id(scale_hold) = true;
+              if (id(captured_raw) >= 0) {
                 id(settings_scale_raw_zero_persistent) = id(settings_scale_raw_zero);
                 id(settings_scale_bottle_kg_persistent) = id(settings_scale_bottle_kg);
+                id(settings_scale_bottle_g_persistent) = id(settings_scale_bottle_g);
                 id(calibration2_hundredths_persisted) = id(calibration2_hundredths);
-                id(settings_scale_brutto_persistent) = id(uart_gas_value);
+                id(settings_scale_brutto_persistent) = id(captured_raw);
                 ESP_LOGI("uart_gasbuddy", "Calibration saved: zero %d brutto %d bottle %d kg empty %d hundredths", id(settings_scale_raw_zero_persistent), id(settings_scale_brutto_persistent), id(settings_scale_bottle_kg_persistent), id(calibration2_hundredths_persisted));
               } else {
                 ESP_LOGW("uart_gasbuddy", "Calibration not saved: no raw reading, so the gram label stays ---");
@@ -1963,6 +2457,54 @@ lvgl:
             widgets:
               - label:
                   id: calibration4_understood_button_label
+                  align: CENTER
+                  width: 292
+                  text_font: MONTSERRAT_20
+                  text_align: CENTER
+                  text_color: !lambda return lv_color_hex(id(color_100));
+                  bg_color: !lambda return lv_color_hex(id(color_50));
+                  text: "Understood"
+
+  # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # #
+    - id: calibration4_noreading_page
+      skip: true
+      bg_color: 0
+      bg_opa: COVER
+      pad_all: 0
+      scrollable: false
+      on_load:
+        then:
+          - lambda: 'id(scale_hold) = true;'
+      widgets:
+        - label:
+            id: calibration4_noreading_label
+            x: 14
+            y: 32
+            width: 292
+            height: 100
+            text_font: MONTSERRAT_20
+            text_align: CENTER
+            long_mode: WRAP
+            bg_opa: TRANSP
+            text_color: !lambda return lv_color_hex(id(color_100));
+            text: "No GasBuddy reading.\nCalibration was not stored.\nPrevious settings are unchanged."
+        - button:
+            id: calibration4_noreading_understood_button
+            x: 14
+            y: 136
+            width: 292
+            height: 36
+            pad_all: 0
+            scrollable: false
+            radius: 0
+            bg_opa: COVER
+            bg_color: !lambda return lv_color_hex(id(color_50));
+            shadow_color: !lambda return lv_color_hex(id(color_25));
+            on_click:
+              - lvgl.page.show: scale_page
+            widgets:
+              - label:
+                  id: calibration4_noreading_understood_button_label
                   align: CENTER
                   width: 292
                   text_font: MONTSERRAT_20
@@ -2268,6 +2810,18 @@ sensor:
             return int(x);
       - lvgl.widget.refresh: [uart_raw_value, weight_label]
 
+  # Diagnostic only: not shown on the display. No upper clamp, so a
+  # reading above the stored fill stays visible in Home Assistant.
+  - platform: template
+    name: "Gasbuddy level unclipped in g"
+    id: gasbuddy_gas_weight_unclipped
+    device_class: weight
+    state_class: measurement
+    unit_of_measurement: g
+    accuracy_decimals: 0
+    icon: "mdi:weight-gram"
+    update_interval: never
+
   - platform: template
     name: "Gasbuddy level in %"
     id: gasbuddy_gas_percent
@@ -2348,6 +2902,33 @@ script:
   # One UART poll, then grams and g/h. Turns the rail off afterwards when
   # the backlight is off. mode single so the 5 s and 2 min callers cannot
   # overlap on the bus.
+  # Averages the last 5 readings for a calibration. captured_raw = -1 when
+  # fewer than 5 readings exist since the page opened or they are not stable.
+  - id: capture_stable_raw
+    then:
+      - lambda: |-
+          id(captured_raw) = -1;
+          if (id(raw_hist_n) < 5) {
+            ESP_LOGW("uart_gasbuddy", "Calibration capture: only %d of 5 readings yet", id(raw_hist_n));
+            return;
+          }
+          int lo = id(raw_hist)[0], hi = id(raw_hist)[0];
+          int64_t sum = 0;
+          for (int i = 0; i < 5; i++) {
+            const int v = id(raw_hist)[i];
+            if (v < lo) lo = v;
+            if (v > hi) hi = v;
+            sum += v;
+          }
+          int tol = hi / 100;
+          if (tol < ${CAL_STABLE_MIN_COUNTS}) tol = ${CAL_STABLE_MIN_COUNTS};
+          if (hi - lo > tol) {
+            ESP_LOGW("uart_gasbuddy", "Calibration capture: unstable (min %d max %d tol %d)", lo, hi, tol);
+            return;
+          }
+          id(captured_raw) = (int) ((sum + 2) / 5);
+          ESP_LOGI("uart_gasbuddy", "Calibration capture: %d (min %d max %d)", id(captured_raw), lo, hi);
+
   - id: poll_gas_scale
     mode: single
     then:
@@ -2363,6 +2944,7 @@ script:
       - lambda: |-
           if (id(uart_gasbuddy).available() < 4) {
             id(gasbuddy_link) = 2;
+            id(raw_hist_n) = 0;
             ESP_LOGE("uart_gasbuddy", "No Data");
             return;
           }
@@ -2373,12 +2955,16 @@ script:
           }
           if (got < 4) {
             id(gasbuddy_link) = 2;
+            id(raw_hist_n) = 0;
             ESP_LOGE("uart_gasbuddy", "No weight: short reply (%d bytes), raw count unchanged", got);
             return;
           }
           // reply[2:3], big-endian. Kept on the device only.
           const uint16_t value = (uint16_t(buf[2]) << 8) | buf[3];
           id(uart_gas_value) = value;
+          id(raw_hist)[id(raw_hist_next)] = value;
+          id(raw_hist_next) = (id(raw_hist_next) + 1) % 5;
+          if (id(raw_hist_n) < 5) id(raw_hist_n)++;
           id(gasbuddy_link) = 1;
           ESP_LOGI("uart_gasbuddy", "Parsed value: %u", value);
       - lvgl.widget.refresh:
@@ -2395,13 +2981,15 @@ script:
       - lambda: |-
           if (!${DEMO_MODE} && id(uart_gas_value) < 0) {
             ESP_LOGI("uart_gasbuddy", "No weight: no raw reading yet, label stays ---");
+            id(gasbuddy_gas_weight_unclipped).publish_state(NAN);
             return;
           }
           int64_t zero = id(settings_scale_raw_zero_persistent);
           int64_t brutto = id(settings_scale_brutto_persistent);
           int64_t raw = id(uart_gas_value);
           int64_t empty_h = id(calibration2_hundredths_persisted);
-          int64_t fill_h = (int64_t) id(settings_scale_bottle_kg_persistent) * 100;
+          // One hundredth of a kilogram is 10 g.
+          int64_t fill_h = (int64_t) id(settings_scale_bottle_g_persistent) / 10;
           // Exact remaining grams while DEMO_MODE is on. The usage slope and
           // the gram readout both follow this. The percent bar still steps
           // in whole percents.
@@ -2488,6 +3076,7 @@ script:
             ESP_LOGI("uart_gasbuddy", "No weight: %s (raw %d zero %d brutto %d empty %d hundredths fill %d hundredths). Label stays ---", skip, (int) raw, (int) zero, (int) brutto, (int) empty_h, (int) fill_h);
             id(gas_time_known) = false;
             id(gasbuddy_time_left).publish_state(NAN);
+            id(gasbuddy_gas_weight_unclipped).publish_state(NAN);
             return;
           }
           const int64_t empty_count = zero + span * empty_h / full_h;
@@ -2496,7 +3085,16 @@ script:
             ESP_LOGI("uart_gasbuddy", "No weight: empty-bottle count is not below the full-bottle count (raw %d zero %d brutto %d empty-count %d empty %d hundredths fill %d hundredths). Label stays ---", (int) raw, (int) zero, (int) brutto, (int) empty_count, (int) empty_h, (int) fill_h);
             id(gas_time_known) = false;
             id(gasbuddy_time_left).publish_state(NAN);
+            id(gasbuddy_gas_weight_unclipped).publish_state(NAN);
             return;
+          }
+          // Unclipped grams use the raw count as-is, floored at 0 only.
+          // The display, the Home Assistant gram sensor, and the percent bar
+          // stay clamped at 100 % of the stored fill. The consumption slope
+          // and remaining-time use unclipped_g (demo mode still uses demo_g).
+          double unclipped_g = (double) fill_h * 10.0 * (double) (raw - empty_count) / (double) gas_span;
+          if (unclipped_g < 0.0) {
+            unclipped_g = 0.0;
           }
           int64_t gas_count = raw - empty_count;
           if (gas_count < 0) {
@@ -2512,18 +3110,17 @@ script:
           if (percent > 100) {
             percent = 100;
           }
-          int gas_g = (int) (fill_h * 10 * percent / 100);
-          // Whole percents stay on the label. The slope uses fractional
-          // grams, because a sample every 2 minutes rarely crosses a percent.
           const double exact_g = (double) fill_h * 10.0 * (double) gas_count / (double) gas_span;
+          int gas_g = (int) (exact_g + 0.5);
           if (${DEMO_MODE}) {
             gas_g = (int) (demo_g + 0.5);
             if (gas_g < 0) {
               gas_g = 0;
             }
           }
-          ESP_LOGI("uart_gasbuddy", "Calculated: %d %% (%d g) raw %d zero %d brutto %d empty-count %d%s", percent, gas_g, (int) raw, (int) zero, (int) brutto, (int) empty_count, ${DEMO_MODE} ? " demo" : "");
+          ESP_LOGI("uart_gasbuddy", "Calculated: %d %% (%d g, unclipped %.1f g) raw %d zero %d brutto %d empty-count %d%s", percent, gas_g, unclipped_g, (int) raw, (int) zero, (int) brutto, (int) empty_count, ${DEMO_MODE} ? " demo" : "");
           id(gasbuddy_gas_weight).publish_state(gas_g);
+          id(gasbuddy_gas_weight_unclipped).publish_state(unclipped_g);
           id(gasbuddy_gas_percent).publish_state(percent);
 
           // g/h from a least-squares slope over the last GAS_RATE_SAMPLES
@@ -2541,7 +3138,22 @@ script:
           }
           if (kRateN >= 2) {
             const uint32_t now_ms = millis();
-            const double sample_g = ${DEMO_MODE} ? demo_g : exact_g;
+            const double sample_g = ${DEMO_MODE} ? demo_g : unclipped_g;
+            // Keep every poll for the gram display. Only store a rate
+            // sample when the last one is at least GAS_RATE_MIN_SAMPLE_GAP_S
+            // old, so a burst of 5 s polls after wake cannot fill the
+            // window with 30 s of noise. 2-minute idle polls already
+            // exceed the gap, so they are all stored. Least-squares uses
+            // the real timestamps, so mixed 5 s and 2-minute spacing is fine.
+            const uint32_t min_gap_ms = (uint32_t) ${GAS_RATE_MIN_SAMPLE_GAP_S} * 1000u;
+            bool take = true;
+            if (hist_count > 0) {
+              const int last = (hist_next + kRateN - 1) % kRateN;
+              if ((uint32_t) (now_ms - hist_ms[last]) < min_gap_ms) {
+                take = false;
+              }
+            }
+            if (take) {
             hist_g[hist_next] = sample_g;
             hist_ms[hist_next] = now_ms;
             hist_next = (hist_next + 1) % kRateN;
@@ -2580,7 +3192,7 @@ script:
                 id(gas_rate_g_per_h) = g_per_h;
                 id(gas_rate_known) = true;
                 id(gasbuddy_gas_consumption).publish_state(g_per_h);
-                const double remain_g = ${DEMO_MODE} ? demo_g : exact_g;
+                const double remain_g = ${DEMO_MODE} ? demo_g : unclipped_g;
                 if (!(g_per_h >= ${GAS_RATE_STABLE_LIMIT}) || !(remain_g >= 0) || !std::isfinite(remain_g)) {
                   id(gas_time_known) = false;
                   id(gasbuddy_time_left).publish_state(NAN);
@@ -2602,6 +3214,7 @@ script:
                 id(gas_time_known) = false;
                 id(gasbuddy_time_left).publish_state(NAN);
               }
+            }
             }
           }
       - lvgl.widget.refresh:
@@ -2759,11 +3372,34 @@ script:
           - calibration_button_label
           - calibration_button_cog_label
           - calibration0_label
+          - calibration0_abort_button
+          - calibration0_abort_button_label
           - calibration0_next_button
           - calibration0_next_button_label
-          - calibration1_label
-          - calibration1_next_button
-          - calibration1_next_button_label
+          - calibration1_full_button
+          - calibration1_full_button_icon
+          - calibration1_full_button_label
+          - calibration1_used_button
+          - calibration1_used_button_icon
+          - calibration1_used_button_label
+          - calibration1_abort_button
+          - calibration1_abort_button_label
+          - calibration1used_label
+          - calibration1used_tare_label
+          - calibration1used_slider
+          - calibration1used_inc_button
+          - calibration1used_inc_button_label
+          - calibration1used_dec_button
+          - calibration1used_dec_button_label
+          - calibration1used_abort_button
+          - calibration1used_abort_button_label
+          - calibration1used_ok_button
+          - calibration1used_ok_button_label
+          - calibration1full_label
+          - calibration1full_abort_button
+          - calibration1full_abort_button_label
+          - calibration1full_next_button
+          - calibration1full_next_button_label
           - calibration2_label
           - calibration2_tare_label
           - calibration2_slider
@@ -2771,6 +3407,8 @@ script:
           - calibration2_inc_button_label
           - calibration2_dec_button
           - calibration2_dec_button_label
+          - calibration2_abort_button
+          - calibration2_abort_button_label
           - calibration2_ok_button
           - calibration2_ok_button_label
           - calibration3_label
@@ -2781,6 +3419,9 @@ script:
           - calibration4_label
           - calibration4_understood_button
           - calibration4_understood_button_label
+          - calibration4_noreading_label
+          - calibration4_noreading_understood_button
+          - calibration4_noreading_understood_button_label
           - calibration_bottle_kg_button_0
           - calibration_bottle_kg_button_0_label
           - calibration_bottle_kg_button_1
@@ -2817,6 +3458,10 @@ script:
           lv_obj_set_style_bg_color(calibration2_slider, lv_color_hex(id(color_100)), LV_PART_KNOB);
           lv_obj_set_style_text_color(calibration2_label, lv_color_hex(id(color_100)), LV_PART_MAIN);
           lv_obj_set_style_text_color(calibration2_tare_label, lv_color_hex(id(color_100)), LV_PART_MAIN);
+          lv_obj_set_style_bg_color(calibration1used_slider, lv_color_hex(id(color_50)), LV_PART_INDICATOR);
+          lv_obj_set_style_bg_color(calibration1used_slider, lv_color_hex(id(color_100)), LV_PART_KNOB);
+          lv_obj_set_style_text_color(calibration1used_label, lv_color_hex(id(color_100)), LV_PART_MAIN);
+          lv_obj_set_style_text_color(calibration1used_tare_label, lv_color_hex(id(color_100)), LV_PART_MAIN);
       - script.execute: style_bottle_kg_buttons
 
   - id: style_bottle_kg_buttons
