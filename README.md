@@ -48,11 +48,12 @@ Focus: **mobile, cloud-independent, G32-independent** GasBuddy display — no cl
 ### Implemented functionality
 
 - **Gas level** monitoring (requires OW GasBuddy)
+- **Gas consumption** is estimated and a resulting "time left" is given
 - **Alarms** — visual indicator and optional buzzer for gas level and battery SOC. While either value is at or below its limit, the passive buzzer repeats the alert tone every 5 seconds. It stays quiet for the first 15 seconds after boot.
 - Touchscreen configuration
   - tap the topmost status bar to get to the details screen
   - from the details screen you can launch the calibration wizard (which can be aborted in the if you need to)
-  - the configuration wizard if fully contional using the device stand alone (no Home Assistant required)
+  - the configuration wizard is fully funtional using the device stand alone (no Home Assistant required) and supports full and **used** gas bottles (gross weight needed for used bottles in the calibration process)
 - Multiple **color schemes** (predefined + easy to add your own)
 - **Connection & status icons** (WiFi, battery SOC, Warning)
 - **Optional battery monitoring** the state of charge (SOC) of a connected battery can be displayed
