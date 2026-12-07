@@ -88,7 +88,8 @@ See [changelog.md](changelog.md).
 | Kapton tape or electrical tape (optional)    | ?   | AliExpress, Amazon, eBay                 |       ~0€        |
 | strain relief (optional)                     | 1   | a friend with a 3d printer               |    a beer        |
 | custom shield PCB (optional)                 | 1   | somewhere online                         |      ~10€        |
-| Case (WORK IN PROGRESS)                      | 1   | a friend with a 3d printer               |    a beer        |
+| 4pin magnetic Pogo connector (optional)      | 1   | Aliexpress                               |       ~2€        |
+| Case and Mount                               | 1   | a friend with a 3d printer               |    a beer        |
 | zip ties (optional)                          | n   | your existing collection of zip ties     |       ~0€        |
 | USB-C Connection Cable                       | 1   | your existing collection of cables       |       ~0€        |
 
@@ -110,7 +111,7 @@ See [changelog.md](changelog.md).
   To minimize power draw, I am using a Pololu Mini Pushbutton Power Switch,Reverse Voltage Protection,LV (Pololu 2808) which should reduce power draw as much as possible. Unfortunately the module is a bit pricey.
 
 * __Step-Up/Step-Down Voltage Regulator__<br>
-  To provide power to the GasBuddy scale, I use a Pololu 5V Step-Up/Step-Down Voltage Regulator S7V8F5. This also has a shutdown input to turn power off.
+  To provide power to the GasBuddy scale, I use a Pololu 5V Step-Up/Step-Down Voltage Regulator S7V8F5. This also has the required shutdown input to turn power off.
 
 * __5V 2A Boost Converter + Charger circuit__<br>
   I recommend using a cheap board that has an auto power-save feature. The one that I ultimately decided on goes under the name "Type-C USB 5V 2A Boost Converter Step-Up Power Module Lithium Battery Charging Protection Board LED Display USB Charger". The boost portion is actually not used because I wanted to keep it simple and have the SOC measurement working without adding another voltage divider for the voltage at the battery.
@@ -133,13 +134,16 @@ See [changelog.md](changelog.md).
 
 * __strain relief__<br>
   An easy to print 3d model (fdm) that is fixed into place by two zip ties after pressing the GasBuddy cable into the channel on the backside. This is fully optional but should protect the cable connection to the pcb of the digital scale. (ugly color for demonstration purposes only)
-  <br><img alt="strain relief for the scale pcb" src="https://github.com/user-attachments/assets/78315862-9e91-4e0d-8273-cdfe8ef62b35" height="150"><img alt="strain relief printed part" src="https://github.com/user-attachments/assets/b5890f83-9582-43c6-afe7-d5bcc3c34970" height="150"><img alt="strain relief mounted part" src="https://github.com/user-attachments/assets/45a32c2b-312b-459a-b7a1-faeead4ab57b" height="150"><br>
+  <br><img alt="strain relief mounted" src="https://github.com/user-attachments/assets/45a32c2b-312b-459a-b7a1-faeead4ab57b" height="150"><br>
 
 * __Custom PCB shield__<br>
   This greatly reduces the necessary wiring. The upcoming case will be tailored to the dev board with the custom PCB attached. Feel free to <a href="https://www.sagdusmir.net" target="_blank"> contact me</a> in case you need one of these.
   <br><img alt="custom pcdb" src="https://github.com/user-attachments/assets/1a100f20-1545-4d6e-9d9b-ac46b06bbd68" height="150"><br>
 
-* __Case__<br>This is still a WORK IN PROGRESS
+* __4pin magnetic Pogo connector__<br>
+   The datasheet (dimensions) of the connector I used can be cound in this repository. It was called "2A DC mangentic Pogo-Pin-Connector 4-Pin". This adds an additional point of failure to the connection, but I do not plan to leave this device outside all the time and want to be able to bring in inside for charging. You can go without it - just leave it out and assemble the Mount with the wires sticking out at the top (and glue the mount to the case).
+
+* __Case__<br>
   
 ### Wiring and Assembly
 
@@ -160,11 +164,20 @@ See [changelog.md](changelog.md).
 
 #### Assembly
 
+##### Case
+<br>**I highly recommend the custom PCB** if you want to use the provided 3d models for the case. There is not too much space available. The following image should give you a rough idea:
+<br><img alt="pcb recommended" src="https://github.com/user-attachments/assets/1efc9c22-bafd-4ad0-babc-f0267b955a49" height="150">.
+
+<br>Once wiring is done, you should make sure everything is working and tested successfully, 
+<br><img height="150" alt="testing before assembly" src="https://github.com/user-attachments/assets/45a91605-f1fe-4697-8c8e-04dfad7584bc" />
+
 __The anclosure is still a WORK IN PROGRESS__
 <br>Upcoming, once the 3D model of the case is done.
 <br><img alt="wiring with optional custom shield pcb" src="https://github.com/user-attachments/assets/1f23ae11-e753-4404-919a-22e2f58d296e" width="200">
 <br><img alt="wiring with optional custom shield pcb closeup" src="https://github.com/user-attachments/assets/00399848-b081-4527-b3e2-581764d2572c" width="200" title="closeup of the Pololu S7V8F5 mounted between the dev board and the scale shield">
 <br>There a different options for mounting the Pololu S7V8F5. Connect it either by wire, between the boards, or on top of the shield. Make sure to have the soldering pads match the pads on the shield - you can simply flip it to reverse the pad order if you need to.
+
+##### Strain Relief
 
 ## Uploading the software to the ESP
 
