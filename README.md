@@ -129,6 +129,9 @@ See [changelog.md](changelog.md).
 * __Diode__<br>
   Schottky Diodes with a low voltage drop of 0.3-0.4V (e.g. 1N5819) to direct power flow.
 
+* __Screws__<br>
+  The 3d models are designed for M2x20mm hex socket cap screw (allen).
+
 * __Buzzer__<br>
   A __passive__ piezo buzzer.<br>Configured pins are GPIO5 amd GPIO6. The buzzer should be rather small (e.g. 12085 with ⌀12mm x 8.5mm or similar). 
 
