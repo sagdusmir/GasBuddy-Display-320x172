@@ -1,6 +1,6 @@
 # Changelog
 * [2026-12-07] GBuddy 1.2.6
-
+   - bugfixes to 3d models and assembly instructions
 * [2026-12-05] GBuddy 1.2.5
    - fix scle value samples resetting
    - fix: too much jitter in values
