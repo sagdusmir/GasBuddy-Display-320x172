@@ -10,7 +10,7 @@ FILE_DESCRIPTION(
 
 FILE_NAME(
 /* name */ 'Pogo bridge.step',
-/* time_stamp */ '2026-12-07T09:38:41+01:00',
+/* time_stamp */ '2026-12-07T13:27:10+01:00',
 /* author */ (''),
 /* organization */ (''),
 /* preprocessor_version */ 'ST-DEVELOPER v20.2',
@@ -1112,7 +1112,7 @@ SOLID_ANGLE_UNIT()
 #1054=PRODUCT_DEFINITION_SHAPE('',$,#1057);
 #1055=SHAPE_REPRESENTATION('',(#653),#1047);
 #1056=PRODUCT_DEFINITION_CONTEXT('part definition',#1061,'design');
-#1057=PRODUCT_DEFINITION('2026-12-07-09-38-41-595','Pogo bridge',#1058,
+#1057=PRODUCT_DEFINITION('2026-12-07-13-27-10-563','Pogo bridge',#1058,
 #1056);
 #1058=PRODUCT_DEFINITION_FORMATION('',$,#1063);
 #1059=PRODUCT_RELATED_PRODUCT_CATEGORY('Pogo bridge','Pogo bridge',(#1063));
@@ -1121,7 +1121,7 @@ SOLID_ANGLE_UNIT()
 #1061=APPLICATION_CONTEXT(
 'Core Data for Automotive Mechanical Design Process');
 #1062=PRODUCT_CONTEXT('part definition',#1061,'mechanical');
-#1063=PRODUCT('2026-12-07-09-38-41-595','Pogo bridge',$,(#1062));
+#1063=PRODUCT('2026-12-07-13-27-10-563','Pogo bridge',$,(#1062));
 #1064=PRESENTATION_STYLE_ASSIGNMENT((#1066));
 #1065=PRESENTATION_STYLE_ASSIGNMENT((#1067));
 #1066=SURFACE_STYLE_USAGE(.BOTH.,#1068);

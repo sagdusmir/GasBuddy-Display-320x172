@@ -164,20 +164,62 @@ See [changelog.md](changelog.md).
 
 #### Assembly
 
-##### Case
-<br>**I highly recommend the custom PCB** if you want to use the provided 3d models for the case. There is not too much space available. The following image should give you a rough idea:
-<br><img alt="pcb recommended" src="https://github.com/user-attachments/assets/1efc9c22-bafd-4ad0-babc-f0267b955a49" height="150">.
-
-<br>Once wiring is done, you should make sure everything is working and tested successfully, 
-<br><img height="150" alt="testing before assembly" src="https://github.com/user-attachments/assets/45a91605-f1fe-4697-8c8e-04dfad7584bc" />
-
-__The anclosure is still a WORK IN PROGRESS__
-<br>Upcoming, once the 3D model of the case is done.
-<br><img alt="wiring with optional custom shield pcb" src="https://github.com/user-attachments/assets/1f23ae11-e753-4404-919a-22e2f58d296e" width="200">
-<br><img alt="wiring with optional custom shield pcb closeup" src="https://github.com/user-attachments/assets/00399848-b081-4527-b3e2-581764d2572c" width="200" title="closeup of the Pololu S7V8F5 mounted between the dev board and the scale shield">
+##### Wiring and Case
+**I highly recommend the custom PCB** if you want to use the provided 3d models for the case. There is not too much space available. The following images should give you a rough idea:
+<br>Check the case dimensions for the maximum depth of the Waveshare board with the attached pcb (and I do not recommend having a removable connection as you can see in this image).
+<br>Populate the pcb with the resistors, diodes, and the buzzer. I decided to use header pins to solder the Pololu S7V8F5 in place.
 <br>There a different options for mounting the Pololu S7V8F5. Connect it either by wire, between the boards, or on top of the shield. Make sure to have the soldering pads match the pads on the shield - you can simply flip it to reverse the pad order if you need to.
+<br>If you plan to include the Pogo connector: female connector on the device, male connector on the mount. When building multiple devices / mounts, it is always recommended to have them in the same orientation. In the images the red wire (+5V) is on the side towards the USB-C connector.
+<br>If you got yourself one of those fancy LLT-M12 connector cable, you should verify the color coding and check if you need to take care of that. For my device I switched colors right after the LLC cable to have everywhere else match the colors the ones that can be seen at the cable connector directly attached to the GasBuddy pcb.
+<br>Once wiring is done, you should make sure everything is working and tested successfully, 
+<br><img alt="pcb recommended" src="https://github.com/user-attachments/assets/1efc9c22-bafd-4ad0-babc-f0267b955a49" height="150">
+<img alt="wiring with optional custom shield pcb closeup" src="https://github.com/user-attachments/assets/00399848-b081-4527-b3e2-581764d2572c" height="150" title="closeup of the Pololu S7V8F5 mounted between the dev board and the scale shield">
+<img alt="wiring with optional custom shield pcb" src="https://github.com/user-attachments/assets/1f23ae11-e753-4404-919a-22e2f58d296e" height="150">
+<img height="150" alt="testing before assembly" src="https://github.com/user-attachments/assets/45a91605-f1fe-4697-8c8e-04dfad7584bc" />
 
-##### Strain Relief
+<br>The Pogo connector should be slid in from the front to the back until it clips in place. There is a 3d model "Pogo connector bridge" that is not shown in the images and that _could_ be used to secure the connector in place. Or you use glue. Or you are feeling lucky and hope it stays in place. Make sure it sits flush with the case and is not tilted in any way (you can see my 1st try and the sloppy orientation: that did NOT work). Clean any existing support material at the to of the dovetail slot that might interfere a proper connection.
+<br> <img  height="150" alt="assembly 2" src="https://github.com/user-attachments/assets/3e7ca747-9e26-4033-a89d-92c21ca5a04e" />
+<img height="150" alt="assembly 2b" src="https://github.com/user-attachments/assets/d5e1d54a-37d4-422b-a784-b532334e08b2" />
+
+<br>Once that is accomplished, the fun part begins. Slide the Pololu 2808 all the way down into the "Pololu holder" as seen in the image. Connect the battery and give it a final test.
+<br><img height="150" alt="assembly 3" src="https://github.com/user-attachments/assets/57306264-cefe-46a7-9b6e-b641d524e252" />
+<img height="150" alt="assembly 4" src="https://github.com/user-attachments/assets/500576b7-725e-428a-b26e-03d58397f17b" />
+<img height="150" alt="assembly 4b" src="https://github.com/user-attachments/assets/a24beadf-6b6b-4619-8698-6abfdf07a3f2" />
+
+<br>Make yourself familiar how to slide the Pololu holder with the Pololu 2808 straight down the front of the display opening, parallel to the front of the main body of the case. Do not push it down - it is intended to stay in there. Remove it again (this is way easier without the battery in place). Now slide the battery down the case through the front of the display opening. Then push it back a bit to gain some space for the other components. Put the battery changer module between the front of the case and the battery. Push it down and below the button hole in the case. Carefully insert the button plunger from the inside and while keeping an eye on the button plunger, slide the Pololu holder down the front as you hopefully practiced before. If all looks good and thr button plunger is still in place: push it down. The final position is shown in the images. The button should now be operational and power on/off the device.
+<br><img height="150" alt="assembly 5" src="https://github.com/user-attachments/assets/a2be7caa-4ebe-4b9b-b6d9-8751c70d5b3c" />
+<img height="150" alt="assembly 6" src="https://github.com/user-attachments/assets/72183e34-ea43-4acb-aba6-0b14e35b5896" />
+<img height="150" alt="assembly 7" src="https://github.com/user-attachments/assets/1641120b-45a8-41fb-b8c2-eb8f8e13089b" />
+<img height="150" alt="assembly 7b" src="https://github.com/user-attachments/assets/184b48a6-6077-4cad-be07-1d2528181b3d" />
+
+<br>Last but not least: Power on the device (this will tell you when things go south) and install the display with the sandwiched pcb and secure it with screws from the back. Try not to pinch any wires than necessary.
+<br><img height="150" alt="assembly 8" src="https://github.com/user-attachments/assets/63962193-de17-4f82-909c-10beb13fd26b" />
+
+##### Mount (different options)
+
+<br>The provided 3d model for mounting consists of two parts. The shell (connection only or with hooks for the OW doors) and the insert. Check the mount insert for the available space and how long (short) the wires need to be. Beware of a different color coding of wires I mentioned earlier!
+<br>You can bend the mount insert slightly while pushing the cable down the slot. If nothing sticks out (beside the mounting ears of the Pogo connector), you push this into the mount shell. It shpuld click in place and it should stay in place if you tug on the cable. If not: check the 3d print if there is support material / debris somewhere left inside. Or use glue. :)
+<br>And then the final test: does it make connection when the case is slid down onto the mount? If not: check alignment of connectors, check if connectors and surfaces are flush.
+<br><img height="150" alt="mount - assembly" src="https://github.com/user-attachments/assets/16ce6e70-44c3-40e0-aaf1-029c17680d5b" />
+<img height="150" alt="mount shell connection only" src="https://github.com/user-attachments/assets/f201940b-23fc-4324-a801-e221e8900121" />
+<img height="150" alt="mount shell with hooks 0" src="https://github.com/user-attachments/assets/a915ff4d-0fc7-4e34-8e70-2a358a0a9cb7" />
+<img height="150" alt="mount shell with hooks 1" src="https://github.com/user-attachments/assets/3c1c3494-e7af-41ce-8427-8fc4f1ea3717" />
+
+<br>To simplify troubleshooting, there is an icon that indicates good / bad connection to the GasBuddy (looks like an "S"). It should turn green (depending on the selected color scheme) if communication with the GasBuddy was successful. 
+<br><img height="150" alt="Bildschirmfoto 2026-12-07 um 12 52 59" src="https://github.com/user-attachments/assets/b4a5bf1b-1518-4b1e-ae99-7ff21fef8aff" />
+
+
+##### Strain Relief for the GasBuddy connection
+
+- I removed one of the original cable ties to be able to route the load cell cables without pinching them.
+- seat the orignal connector of the connection cable and push the cable down the slot of the 3d printed part
+- clip it into place and take care not to pinch any cables
+- secure everything with two cable ties
+<br>
+<img height="150" alt="remove old cable tie" src="https://github.com/user-attachments/assets/edf6bd52-85de-42b5-a1a4-9d55fdabc47c" />
+<img height="150" alt="push cable down the slot" src="https://github.com/user-attachments/assets/576f9bf4-6503-40e2-a516-eb7786be25fb" />
+<img height="150" alt="clip it in place and do not pinch any cables" src="https://github.com/user-attachments/assets/ccba967a-aacc-42ac-87e8-6cb4588dc3e8" />
+<img height="150" alt="secure with cable ties" src="https://github.com/user-attachments/assets/9cab551b-936e-43aa-8015-012ff5914031" />
 
 ## Uploading the software to the ESP
 
