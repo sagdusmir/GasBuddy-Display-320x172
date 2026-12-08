@@ -181,8 +181,9 @@ See [changelog.md](changelog.md).
 <img alt="wiring with optional custom shield pcb" src="https://github.com/user-attachments/assets/1f23ae11-e753-4404-919a-22e2f58d296e" height="150">
 <img height="150" alt="testing before assembly" src="https://github.com/user-attachments/assets/45a91605-f1fe-4697-8c8e-04dfad7584bc" />
 
-<br>The Pogo connector should be slid in from the front to the back until it clips in place. There is a 3d model "Pogo connector bridge" that is not shown in the images and that should be used to secure the connector in place by sliding it down in front of the connector. But this is a bit fiddly. Or you use glue. Make sure the connector sits flush with the case and is not tilted in any way (you can see my 1st try and the sloppy orientation: that did NOT work). Clean any existing support material at the top of the dovetail slot that might interfere a proper connection.
+<br>The Pogo connector should be slid in from the front to the back until it clips in place. There is a 3d model "Pogo connector bridge" that should be used to secure the connector in place by pushing it down in front of the connector (the image of the black part). But this is a bit fiddly. Or you use glue after verifying the correct position. Make sure the connector sits flush with the case and is not tilted in any way (you can see my 1st try and the sloppy orientation: that did NOT work). Clean any existing support material at the top of the dovetail slot that might interfere a proper connection.
 <br> <img  height="150" alt="assembly 2" src="https://github.com/user-attachments/assets/3e7ca747-9e26-4033-a89d-92c21ca5a04e" />
+<img height="150" alt="pogo connector bridge installed" src="https://github.com/user-attachments/assets/1b17efde-a9f7-475b-af9f-63c30dbc2b49"/>
 <img height="150" alt="assembly 2b" src="https://github.com/user-attachments/assets/d5e1d54a-37d4-422b-a784-b532334e08b2" />
 
 <br>Once that is accomplished, the fun part begins. Slide the Pololu 2808 all the way down into the "Pololu holder" as seen in the image. Connect the battery and give it a final test.
