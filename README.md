@@ -147,6 +147,7 @@ See [changelog.md](changelog.md).
    The datasheet (dimensions) of the connector I used can be cound in this repository. It was called "2A DC mangentic Pogo-Pin-Connector 4-Pin". This adds an additional point of failure to the connection, but I do not plan to leave this device outside all the time and want to be able to bring in inside for charging. You can go without it - just leave it out and assemble the Mount with the wires sticking out at the top (and glue the mount to the case).
 
 * __Case__<br>
+   All necessary 3d models are included in this repository. Mainly this is the case assembly and a case mount. There are some options and you do not need to print every model in this repository. Some models require manual supports (the automatically generated supports are over the top and make things worse). The case assembly consists of 4 parts (main case, a Pogo connector bridge to hold it in place, a button plunger, and a Pololu holder that holds the Pololu 2808 in place). The case mount consists of two parts (inner insert and one of the shells for mounting).
   
 ### Wiring and Assembly
 
