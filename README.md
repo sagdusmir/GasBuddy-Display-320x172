@@ -12,7 +12,7 @@ This repository is a variation of the hardware used for https://github.com/sagdu
 
 <br><img width="auto" alt="assembly 8" src="https://github.com/user-attachments/assets/63962193-de17-4f82-909c-10beb13fd26b" />
 
-Focus: **mobile, cloud-independent, G32-independent** GasBuddy display — no cloud login, no Otto Wilde servers, no G32. Gas weight is read from the scale over UART. Direct connection between GasBuddy and this device is required.
+Focus: **mobile, cloud-independent, G32-independent** GasBuddy display — no cloud login, no Otto Wilde servers, no G32. Gas weight is read from the scale over UART. Direct connection between GasBuddy and this device is required for data communication and providing power.
 
 <br>Bare device during testing:<br>
 
