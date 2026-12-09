@@ -199,6 +199,7 @@ See [changelog.md](changelog.md).
 
 <br>Last but not least: Power on the device (this will tell you when things go south) and install the display with the sandwiched PCB and secure it with screws from the back. Try not to pinch any wires.
 <br><img height="150" alt="assembly 8" src="https://github.com/user-attachments/assets/63962193-de17-4f82-909c-10beb13fd26b" />
+<img height="150" alt="complete" src="https://github.com/user-attachments/assets/c3daf6bc-ab00-4f7e-b5a5-7cb513f9ef57" />
 
 ##### Mount (different options)
 
