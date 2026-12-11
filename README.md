@@ -214,6 +214,10 @@ See [changelog.md](changelog.md).
 <br>To simplify troubleshooting, there is an icon that indicates good / bad connection to the GasBuddy (looks like an "S"). It should turn green (depending on the selected color scheme) if communication with the GasBuddy was successful. 
 <br><img height="150" alt="connection status icon" src="https://github.com/user-attachments/assets/b4a5bf1b-1518-4b1e-ae99-7ff21fef8aff" />
 
+<br>You cen use the provided cable clip to guide the connection cable so it does not get pinched. It is designed to fit cables up to 6mm diameter and clips right into the inner door panels of the OW module doors.
+<br><img height="150" alt="cable clip (OW door) preview" src="https://github.com/user-attachments/assets/a85cf2aa-cfb7-4a79-8b51-4c473446c1c7" />
+
+
 
 ##### Strain Relief for the GasBuddy connection
 
