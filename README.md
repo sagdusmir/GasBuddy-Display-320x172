@@ -170,7 +170,7 @@ See [changelog.md](changelog.md).
 
 ##### Wiring and Case
 **I highly recommend the custom PCB** if you want to use the provided 3d models for the case. There is not too much space available. The following images should give you a rough idea:
-<br>Check the case dimensions for the maximum depth of the Waveshare board with the attached PCB (and I do not recommend having a removable connection as you can see in this image).
+<br>Check the case dimensions for the maximum depth of the Waveshare board with the attached PCB (having a removable connection - as you can see in this image - is very helpful for troubleshooting).
 <br>Populate the PCB with the resistors, diodes, and the buzzer. I decided to use header pins to solder the Pololu S7V8F5 in place.
 <br>There are different options for mounting the Pololu S7V8F5. Connect it either by wire, between the boards, or on top of the shield. Make sure to have the soldering pads match the pads on the shield - you can simply flip it to reverse the pad order if you need to.
 <br>If you plan to include the Pogo connector: female connector on the device, male connector on the mount. When building multiple devices / mounts, it is always recommended to have them in the same orientation. In the images the red wire (+5V) is on the side towards the USB-C connector.
