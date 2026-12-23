@@ -153,7 +153,7 @@ See [changelog.md](changelog.md).
 
 #### Wiring
 <br>Wiring when using the usb-c port for delivering power (the most basic option):
-<br><img alt="wiring sketch with powering via usb-c" src="https://github.com/user-attachments/assets/e901f5aa-db8a-45a5-ae19-a759f69266a6" width="200">
+<br><img alt="wiring sketch with powering via usb-c" src="https://github.com/user-attachments/assets/c3d30850-487e-4df9-ae1b-3df3aae1a287" width="200">
 <br>Just connect the GasBuddy to the ESP32 Dev-Board. As always: the buzzer is optional.
 <br>If you want to power this with a rechargeable battery, things get a bit more demanding and I came up with the following wiring suggestions...although there might be room for simplification.
 <br>
